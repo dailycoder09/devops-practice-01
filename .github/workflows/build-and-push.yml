@@ -44,6 +44,24 @@ jobs:
         id: tag
         run: echo "value=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
 
+      # TEMPORARY DEBUG: prints what GitHub puts in the login token (sub, aud ...), so it can be compared with the
+      # trust policy of the AWS role. It prints only these claims, never the token. Delete this step when login works.
+      - name: DEBUG show OIDC claims (remove later)
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=sts.amazonaws.com"
+          req = urllib.request.Request(url, headers={"Authorization": "bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          token = json.load(urllib.request.urlopen(req))["value"]
+          part = token.split(".")[1]
+          part += "=" * (-len(part) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(part))
+          print({k: claims.get(k) for k in ("sub", "aud", "iss", "repository", "ref")})
+          PY
+          echo "Role variable length: ${#ROLE_ARN}  value: $ROLE_ARN"
+        env:
+          ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+
       - name: AWS login (OIDC, no stored keys)
         uses: aws-actions/configure-aws-credentials@v4
         with:
