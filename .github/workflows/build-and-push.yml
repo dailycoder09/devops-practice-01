@@ -1,0 +1,68 @@
+# Builds the six MicroShop images and pushes them to Amazon ECR.
+# Runs on every push to main, or by hand (Actions tab > build-and-push-images > Run workflow, branch main).
+#
+# AWS access: no keys. The job asks AWS for a short-lived role through OIDC. The role is in the repository
+# VARIABLE AWS_ROLE_ARN (Settings > Secrets and variables > Actions > Variables). The role trusts only
+# repo:dailycoder09/devops-practice-01:ref:refs/heads/main, so run it from main.
+#
+# Each image goes to its own ECR repository microshop/<service>, tagged with the first 8 characters of the commit
+# and with "latest" (deploy/aws/user-data-ecr.sh uses IMAGE_TAG="latest" by default).
+# The ECR repositories must exist first (CONTAINER-IMAGES.md step 2, or the console steps in the chat).
+#
+# Not run yet. Check the action versions below when you first use it.
+name: build-and-push-images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # lets the job ask AWS for the temporary role
+  contents: read
+
+env:
+  AWS_REGION: us-west-2
+
+jobs:
+  build:
+    runs-on: ubuntu-latest        # linux/amd64: the same as the EC2 types t3 and m5
+    strategy:
+      fail-fast: false            # one failing image does not stop the others
+      matrix:
+        service:
+          - product-service
+          - inventory-service
+          - user-service
+          - cart-service
+          - order-service
+          - ui-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Short commit tag
+        id: tag
+        run: echo "value=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      - name: AWS login (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: ECR login
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push ${{ matrix.service }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/microshop/${{ matrix.service }}:${{ steps.tag.outputs.value }}
+            ${{ steps.ecr.outputs.registry }}/microshop/${{ matrix.service }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
