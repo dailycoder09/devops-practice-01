@@ -13,6 +13,7 @@ We are learning AWS and DevOps with a real app: a small online shop built from f
 | `order-service/` | Places orders from the cart, reserves stock, keeps the orders; admin list of orders | 8085 |
 | `ui-app/` | The shop in the browser: React + TypeScript (Vite), served by nginx in a container | 5173 (dev), 8080 (container) |
 | `deploy/` | `local/`: run the shop in containers on your Mac. `aws/`: user data and installer for VMs behind a load balancer ([DEPLOY-AWS.md](DEPLOY-AWS.md)) | 8000 (local gateway) |
+| `cicd-guide/` | One page (`index.html`, open it in a browser) with every step of the GitHub Actions to ECR setup, the fixes for the errors we hit, and the checks. Also see [CONTAINER-IMAGES.md](CONTAINER-IMAGES.md) and [S3-PHOTOS-GUIDE.md](S3-PHOTOS-GUIDE.md) | |
 
 The product, inventory and UI apps and the `deploy/` folder started as copies from `Microservices-demo`; the user, cart and order services are new, and the UI was redesigned. Keep `product-service/` and `inventory-service/` side by side: one inventory-service test reads `../product-service/src/main/resources/db/migration`.
 

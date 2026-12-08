@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MicroShop CI/CD Guide</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --text: #1d2330; --muted: #5b6475; --line: #dfe3ea;
+    --accent: #1f6feb; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --code-bg: #0f1623; --code-text: #e6edf3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #9aa4b2; --line: #2b3340;
+      --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --code-bg: #010409; --code-text: #e6edf3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 1.8rem; margin: 0 0 4px; }
+  h2 { font-size: 1.3rem; margin: 36px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 22px 0 6px; }
+  p, li { color: var(--text); }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+  .note { border-left: 4px solid var(--warn); }
+  .good { border-left: 4px solid var(--ok); }
+  .bad  { border-left: 4px solid var(--bad); }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  nav.toc a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--accent);
+              text-decoration: none; font-size: .9rem; background: var(--card); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  :not(pre) > code { background: rgba(127,127,127,.15); padding: 1px 5px; border-radius: 4px; word-break: break-word; }
+  .code { position: relative; margin: 10px 0; }
+  pre { margin: 0; background: var(--code-bg); color: var(--code-text); padding: 14px 14px; border-radius: 8px;
+        overflow-x: auto; font-size: .88rem; line-height: 1.5; }
+  .copy { position: absolute; top: 8px; right: 8px; background: #2b3340; color: #e6edf3; border: 0; border-radius: 6px;
+          padding: 4px 10px; font-size: .78rem; cursor: pointer; }
+  .copy:hover { background: #3a4456; }
+  ol.steps { padding-left: 20px; }
+  ol.steps > li { margin: 8px 0; }
+  label.check { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
+  label.check input { margin-top: 5px; width: 18px; height: 18px; flex: none; }
+  label.check.done span { color: var(--muted); text-decoration: line-through; }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .flow .box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
+  .flow .arrow { color: var(--muted); }
+  .tag { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .reset { float: right; font-size: .85rem; background: transparent; color: var(--accent); border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  @media print { .copy, .reset, nav.toc { display: none; } body { background: #fff; color: #000; } pre { white-space: pre-wrap; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>MicroShop CI/CD Guide</h1>
+<p class="sub">GitHub Actions builds the six Docker images and pushes them to Amazon ECR. No AWS keys are stored in GitHub. Private repo. Region us-west-2.</p>
+
+<nav class="toc">
+  <a href="#overview">Overview</a>
+  <a href="#values">Your values</a>
+  <a href="#session">Every new sandbox</a>
+  <a href="#fast">Fast way (CloudShell)</a>
+  <a href="#github">GitHub side</a>
+  <a href="#verify">Verify</a>
+  <a href="#trouble">When it fails</a>
+  <a href="#use">Use the images</a>
+</nav>
+
+<div class="card note">
+  <strong>Status when this page was written:</strong> the steps below were done by hand and the OIDC login error was found and fixed
+  (see "When it fails"). The CloudShell script in "Fast way" and the VM pull in "Use the images" were <strong>not run</strong>. Tick the boxes as you go; they are saved in this browser.
+</div>
+
+<h2 id="overview">1. What this does</h2>
+<div class="flow">
+  <div class="box">git push to main</div><span class="arrow">&rarr;</span>
+  <div class="box">GitHub Actions<br><small>6 jobs in parallel</small></div><span class="arrow">&rarr;</span>
+  <div class="box">OIDC login<br><small>short-lived, no keys</small></div><span class="arrow">&rarr;</span>
+  <div class="box">IAM role<br><small>github-actions-microshop-ecr</small></div><span class="arrow">&rarr;</span>
+  <div class="box">ECR<br><small>microshop/&lt;service&gt;</small></div><span class="arrow">&rarr;</span>
+  <div class="box">VM or ECS pulls</div>
+</div>
+<ul>
+  <li>The workflow file is <code>.github/workflows/build-and-push.yml</code>. It builds product, inventory, user, cart, order and ui-app.</li>
+  <li>Each image gets two tags: the first 8 characters of the commit, and <code>latest</code>.</li>
+  <li>The images contain no photos and no secrets. Photos come from S3 (<code>S3-PHOTOS-GUIDE.md</code>); passwords and the JWT secret are passed when the container starts.</li>
+  <li>The AWS sandbox is deleted about every 4 hours. The AWS side (steps A to E) must be repeated each time. The GitHub side stays.</li>
+</ul>
+
+<h2 id="values">2. Your values</h2>
+<div class="tablewrap"><table>
+  <tr><th>What</th><th>Value</th><th>Changes each sandbox?</th></tr>
+  <tr><td>AWS account ID</td><td><code>499140333057</code></td><td>Check it each time (top-right menu, or <code>aws sts get-caller-identity</code>)</td></tr>
+  <tr><td>Region</td><td><code>us-west-2</code> (Oregon)</td><td>No. ECR is per region: check the top right</td></tr>
+  <tr><td>GitHub owner / repo</td><td><code>dailycoder09</code> / <code>devops-practice-01</code></td><td>No</td></tr>
+  <tr><td>GitHub IDs (in the login token)</td><td>owner <code>278595993</code>, repo <code>1463712285</code></td><td>No. They change only if the repo is deleted and recreated</td></tr>
+  <tr><td>Token <code>sub</code> (must match exactly)</td><td><code>repo:dailycoder09@278595993/devops-practice-01@1463712285:ref:refs/heads/main</code></td><td>No</td></tr>
+  <tr><td>Identity provider</td><td><code>token.actions.githubusercontent.com</code>, audience <code>sts.amazonaws.com</code></td><td>Yes: create again</td></tr>
+  <tr><td>IAM role</td><td><code>github-actions-microshop-ecr</code> with <code>AmazonEC2ContainerRegistryPowerUser</code></td><td>Yes: create again</td></tr>
+  <tr><td>Role ARN</td><td><code>arn:aws:iam::&lt;ACCOUNT&gt;:role/github-actions-microshop-ecr</code></td><td>Yes if the account ID changes: update the GitHub variable</td></tr>
+  <tr><td>GitHub variable</td><td><code>AWS_ROLE_ARN</code> (a Variable, not a Secret)</td><td>Update when the ARN changes</td></tr>
+  <tr><td>ECR repositories</td><td><code>microshop/product-service</code>, <code>inventory-service</code>, <code>user-service</code>, <code>cart-service</code>, <code>order-service</code>, <code>ui-app</code></td><td>Yes: create again</td></tr>
+</table></div>
+
+<h2 id="session">3. Steps in the AWS console (repeat in every new sandbox)
+  <button class="reset" type="button" id="reset">Clear ticks</button></h2>
+
+<h3>A. Create the six ECR repositories</h3>
+<ol class="steps">
+  <li>Open <strong>ECR</strong>. Check the top right says <strong>Oregon (us-west-2)</strong>.</li>
+  <li><strong>Private registry &gt; Repositories &gt; Create repository</strong>. Visibility Private, name <code>microshop/product-service</code>, <strong>Scan on push</strong> on. Create.</li>
+  <li>Repeat for the other five names in section 2.</li>
+</ol>
+<label class="check"><input type="checkbox" data-k="a"><span>Six repositories exist, with these exact names.</span></label>
+
+<h3>B. Identity provider (tells AWS to trust GitHub)</h3>
+<ol class="steps">
+  <li><strong>IAM &gt; Identity providers &gt; Add provider</strong>.</li>
+  <li>Type <strong>OpenID Connect</strong>. URL <code>https://token.actions.githubusercontent.com</code>. Audience <code>sts.amazonaws.com</code>. Add provider.</li>
+</ol>
+<label class="check"><input type="checkbox" data-k="b"><span>The provider is listed (type OpenID Connect).</span></label>
+
+<h3>C. The role GitHub uses</h3>
+<ol class="steps">
+  <li><strong>IAM &gt; Roles &gt; Create role &gt; Web identity</strong>. Provider <code>token.actions.githubusercontent.com</code>, audience <code>sts.amazonaws.com</code>. Next.</li>
+  <li>Add the policy <code>AmazonEC2ContainerRegistryPowerUser</code>. Name the role <code>github-actions-microshop-ecr</code>. Create.</li>
+  <li>Open the role &gt; <strong>Trust relationships &gt; Edit trust policy</strong>. Replace everything with this (put your account ID in), then <strong>Update policy</strong>:</li>
+</ol>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {
+      "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
+    },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:dailycoder09@278595993/devops-practice-01@1463712285:ref:refs/heads/main"
+      }
+    }
+  }]
+}</code></pre></div>
+<div class="card bad">
+  <strong>The <code>sub</code> line is the one that failed before.</strong> GitHub now puts the numeric IDs in the token
+  (<code>dailycoder09@278595993/devops-practice-01@1463712285</code>). The older form without the numbers is refused.
+</div>
+<label class="check"><input type="checkbox" data-k="c"><span>Role exists, has the ECR PowerUser policy, and the trust policy has the long <code>sub</code> above.</span></label>
+
+<h3>D. Copy the role ARN</h3>
+<p>IAM &gt; Roles &gt; the role &gt; copy the <strong>ARN</strong>, like <code>arn:aws:iam::499140333057:role/github-actions-microshop-ecr</code>.</p>
+<label class="check"><input type="checkbox" data-k="d"><span>ARN copied.</span></label>
+
+<h3>E. Put the ARN in GitHub</h3>
+<p>Repo &gt; <strong>Settings &gt; Secrets and variables &gt; Actions &gt; Variables &gt; New repository variable</strong>. Name <code>AWS_ROLE_ARN</code>, value the ARN. (Variables tab, not Secrets.)</p>
+<label class="check"><input type="checkbox" data-k="e"><span>Variable <code>AWS_ROLE_ARN</code> is set.</span></label>
+
+<h3>F. Run it</h3>
+<p>Push to <code>main</code>, or <strong>Actions &gt; build-and-push-images &gt; Run workflow</strong> (branch main). Six jobs should turn green (about 10 to 15 minutes the first time).</p>
+<label class="check"><input type="checkbox" data-k="f"><span>All six jobs are green.</span></label>
+
+<h2 id="fast">4. Fast way: one CloudShell script for A to D <span class="tag">not run yet</span></h2>
+<p>Open <strong>CloudShell</strong> (the <code>&gt;_</code> icon) with the region on Oregon. This does the same as steps A to D with the account ID read automatically. Then do step E by hand with the ARN it prints.</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+REGION=us-west-2
+
+# B. identity provider (an error "already exists" is fine)
+aws iam create-open-id-connect-provider \
+  --url https://token.actions.githubusercontent.com \
+  --client-id-list sts.amazonaws.com
+
+# C. role + trust policy
+cat &gt; trust.json &lt;&lt;EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Federated": "arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com" },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": { "StringEquals": {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "repo:dailycoder09@278595993/devops-practice-01@1463712285:ref:refs/heads/main"
+    } }
+  }]
+}
+EOF
+aws iam create-role --role-name github-actions-microshop-ecr --assume-role-policy-document file://trust.json
+aws iam attach-role-policy --role-name github-actions-microshop-ecr \
+  --policy-arn arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser
+
+# A. ECR repositories
+for s in product-service inventory-service user-service cart-service order-service ui-app; do
+  aws ecr create-repository --region $REGION --repository-name microshop/$s \
+    --image-scanning-configuration scanOnPush=true --query 'repository.repositoryUri' --output text
+done
+
+# D. the value for GitHub (step E)
+echo "AWS_ROLE_ARN = arn:aws:iam::${ACCOUNT}:role/github-actions-microshop-ecr"</code></pre></div>
+
+<h2 id="github">5. GitHub side (once)</h2>
+<ul>
+  <li><strong>Workflow file:</strong> <code>.github/workflows/build-and-push.yml</code>. It must be on <code>main</code>.</li>
+  <li><strong>Pushing a workflow file needs a token with the <code>workflow</code> permission.</strong> Classic token: tick <code>workflow</code>. Fine-grained token: Workflows = Read and write. If git still sends the old token: <code>git credential-cache exit</code>, then push again.</li>
+  <li><strong>Run only from <code>main</code></strong>: the role trusts only that branch. Other branches and forked pull requests cannot get AWS access.</li>
+  <li><strong>Temporary debug step:</strong> the workflow has a step named <em>DEBUG show OIDC claims (remove later)</em>. It prints the token's <code>sub</code>. Delete it once login works.</li>
+</ul>
+
+<h2 id="verify">6. Verify (run in CloudShell)</h2>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>aws iam list-open-id-connect-providers
+aws iam list-attached-role-policies --role-name github-actions-microshop-ecr
+aws iam get-role --role-name github-actions-microshop-ecr --query 'Role.AssumeRolePolicyDocument'
+aws ecr describe-repositories --region us-west-2 --query 'repositories[].repositoryName' --output text
+
+# after a green run: two tags per image (8-character commit and latest)
+for s in product-service inventory-service user-service cart-service order-service ui-app; do
+  echo "== $s"
+  aws ecr describe-images --region us-west-2 --repository-name microshop/$s \
+    --query 'imageDetails[].[imageTags,imagePushedAt]' --output text
+done</code></pre></div>
+<ul>
+  <li>The tag must equal your commit. On the Mac: <code>git rev-parse --short=8 HEAD</code></li>
+  <li>The <code>sub</code> in <code>get-role</code> must be the long one with the numbers.</li>
+</ul>
+
+<h2 id="trouble">7. When it fails</h2>
+<div class="tablewrap"><table>
+  <tr><th>You see</th><th>Cause and fix</th></tr>
+  <tr><td><code>refusing to allow a Personal Access Token to create or update workflow ... without workflow scope</code> (on <code>git push</code>)</td>
+      <td>The token lacks the workflow permission. Edit the token on GitHub (see section 5), then <code>git push</code> again.</td></tr>
+  <tr><td><code>Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity</code></td>
+      <td>The role refused the token. Usual cause: the <code>sub</code> line in the trust policy. It must be exactly what GitHub sends, with the numeric IDs. Other causes: wrong role ARN in <code>AWS_ROLE_ARN</code>, wrong account ID in the provider ARN, role or provider missing in this sandbox. To see the real <code>sub</code>, read the DEBUG step in the failed run.</td></tr>
+  <tr><td>The same line, "Assuming role with OIDC", repeated about 12 times</td><td>Only the action retrying. Look at the last line for the real error.</td></tr>
+  <tr><td><code>Credentials could not be loaded</code> or an empty role</td><td><code>AWS_ROLE_ARN</code> is missing, or was added under Secrets instead of Variables.</td></tr>
+  <tr><td><code>repository ... does not exist</code></td><td>A repository name is wrong, or it was created in another region (check the console top right).</td></tr>
+  <tr><td><code>429 Too Many Requests</code> from Docker Hub</td><td>Re-run the job.</td></tr>
+  <tr><td>A repository has no images after a run</td><td>That matrix job failed. Open it in the Actions tab.</td></tr>
+  <tr><td>Everything worked yesterday, fails today</td><td>The sandbox was deleted. Repeat steps A to E (or the fast script) and update <code>AWS_ROLE_ARN</code>.</td></tr>
+  <tr><td>Mac terminal (zsh): <code>$s:aws</code> gives a strange path</td><td>zsh treats <code>:a</code> and <code>:l</code> as modifiers. Write <code>${s}:aws</code> with braces.</td></tr>
+</table></div>
+
+<h2 id="use">8. Use the images on a VM <span class="tag">not run yet</span></h2>
+<ol class="steps">
+  <li>Give the VM an IAM role with <code>AmazonEC2ContainerRegistryReadOnly</code> (choose it as <em>IAM instance profile</em> when launching).</li>
+  <li>Paste <code>deploy/aws/user-data-ecr.sh</code> as user data. Set <code>IMAGE_TAG</code> (the commit tag, so you know the version; <code>latest</code> works too), <code>PHOTOS_URL</code>, and the RDS values (<code>DB_HOST</code>, <code>DB_PASSWORD</code>, <code>JWT_SECRET</code>, <code>ADMIN_PASSWORD</code>; the same on every VM).</li>
+  <li>On the VM: <code>sudo docker ps</code> shows six containers.</li>
+  <li>Quick manual test of the pull:</li>
+</ol>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>aws ecr get-login-password --region us-west-2 | sudo docker login --username AWS --password-stdin ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com
+sudo docker pull ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/microshop/order-service:latest</code></pre></div>
+<p>More background: <code>CONTAINER-IMAGES.md</code> (why ECR), <code>S3-PHOTOS-GUIDE.md</code> (photos), <code>DEPLOY-AWS.md</code> and <code>AWS-RUNBOOK.md</code> (the VM, RDS and load balancer).</p>
+
+<div class="card good">
+  <strong>Next improvements:</strong> a test job before the build (<code>mvn test</code>, <code>npm test</code>), a deploy step (ECS or CodeDeploy), Terraform for this AWS setup so a new sandbox is one command, and Secrets Manager for the passwords.
+</div>
+
+</div>
+
+<script>
+(function () {
+  // copy buttons
+  document.querySelectorAll('.code').forEach(function (box) {
+    var btn = box.querySelector('.copy');
+    var text = box.querySelector('code').textContent;
+    btn.addEventListener('click', function () {
+      function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Select and copy'; });
+      } else { btn.textContent = 'Select and copy'; }
+    });
+  });
+
+  // saved ticks (only a convenience; the page works without storage)
+  var KEY = 'microshop-cicd-guide-ticks';
+  var boxes = document.querySelectorAll('input[data-k]');
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  function paint(box) { box.closest('label').classList.toggle('done', box.checked); }
+  boxes.forEach(function (box) {
+    box.checked = !!state[box.dataset.k];
+    paint(box);
+    box.addEventListener('change', function () {
+      state[box.dataset.k] = box.checked; paint(box);
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    });
+  });
+  document.getElementById('reset').addEventListener('click', function () {
+    state = {}; boxes.forEach(function (box) { box.checked = false; paint(box); });
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
