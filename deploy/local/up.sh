@@ -18,6 +18,7 @@ NET="shop-net"
 JAVA_LOCAL="-Xms128m -Xmx320m -XX:+UseG1GC"
 
 cd "$(dirname "$0")/../.."
+PHOTOS_DIR="$PWD/ui-app/public/photos"
 
 if ! command -v "$CLI" >/dev/null 2>&1; then
   echo "$CLI was not found on your PATH."
@@ -98,12 +99,14 @@ echo "==> Starting the two simulated VMs"
 for side in a b; do
   # The services call each other through the gateway, like they would through the ALB DNS name.
   "$CLI" run -d $RUN_PROXY_FLAG --name "product-$side" --hostname "vm-$side" --network "$NET" \
-    -e JAVA_OPTS="$JAVA_LOCAL" -e INVENTORY_SERVICE_URL=http://gateway:8080 \
+    -e JAVA_OPTS="$JAVA_LOCAL" -e INVENTORY_SERVICE_URL=http://gateway:8080 -e IMAGE_BASE_URL=/photos \
     product-service:local >/dev/null
   "$CLI" run -d $RUN_PROXY_FLAG --name "inventory-$side" --hostname "vm-$side" --network "$NET" \
     -e JAVA_OPTS="$JAVA_LOCAL" -e PRODUCT_SERVICE_URL=http://gateway:8080 \
     inventory-service:local >/dev/null
+  # The ui image has no photos: the folder on this Mac is mounted read-only where nginx serves /photos/.
   "$CLI" run -d $RUN_PROXY_FLAG --name "ui-$side" --hostname "vm-$side" --network "$NET" \
+    -v "$PHOTOS_DIR:/usr/share/nginx/html/photos:ro" \
     ui-app:local >/dev/null
 done
 

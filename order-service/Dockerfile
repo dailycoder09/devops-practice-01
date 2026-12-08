@@ -41,17 +41,14 @@ FROM docker.io/library/eclipse-temurin:17-jre-alpine
 # Set working directory
 WORKDIR /app
 
-RUN mkdir -p /app/logs
-# Create non-root user for security
-RUN addgroup -S spring && adduser -S spring -G spring
+# Create the non-root user and give it the (still empty) /app folder BEFORE the jar is copied.
+# A chown after the COPY would store the 65 MB jar a second time in a new image layer.
+RUN addgroup -S spring && adduser -S spring -G spring \
+    && mkdir -p /app/logs \
+    && chown -R spring:spring /app
 
-# Copy JAR from build stage
-COPY --from=build /app/target/*.jar app.jar
-
-# Change ownership to non-root user
-RUN chown spring:spring app.jar
-# Give spring user ownership of everything under /app
-RUN chown -R spring:spring /app
+# Copy JAR from build stage, already owned by the non-root user (no extra layer)
+COPY --from=build --chown=spring:spring /app/target/*.jar app.jar
 
 # Switch to non-root user
 USER spring:spring

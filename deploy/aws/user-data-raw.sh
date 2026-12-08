@@ -8,9 +8,11 @@ exec > >(tee -a /var/log/user-data.log) 2>&1
 
 REPO_URL="https://github.com/dailycoder09/devops-practice-01.git"
 ADMIN_EMAIL="admin@example.com"
+PHOTOS_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com  = where the product photos are (S3-PHOTOS-GUIDE.md). Empty = the shop shows initials, no photos.
 JWT_SECRET=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
 ADMIN_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '+/=\n' | cut -c1-20)
 echo "ADMIN LOGIN: $ADMIN_EMAIL / $ADMIN_PASSWORD"
+[ -n "$PHOTOS_URL" ] || echo "WARNING: PHOTOS_URL is empty. The images do not contain photos, so the shop will show initials. See S3-PHOTOS-GUIDE.md."
 
 dnf install -y git docker
 systemctl enable --now docker
@@ -24,7 +26,7 @@ for s in product inventory user cart order; do
     --log-opt max-size=10m --log-opt max-file=3 \
     -e SPRING_PROFILES_ACTIVE=prod -e JWT_SECRET="$JWT_SECRET" \
     -e ADMIN_EMAIL="$ADMIN_EMAIL" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-    -e IMAGE_BASE_URL=/photos -e JAVA_OPTS="-Xms128m -Xmx320m" \
+    -e "IMAGE_BASE_URL=$PHOTOS_URL" -e JAVA_OPTS="-Xms128m -Xmx320m" \
     -e DB_URL="jdbc:h2:file:/app/data/${s}db;AUTO_SERVER=TRUE" \
     "$s-service"
 done

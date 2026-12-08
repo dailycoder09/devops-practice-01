@@ -11,7 +11,7 @@ exec > >(tee -a /var/log/user-data.log) 2>&1
 
 REPO_URL="https://github.com/dailycoder09/devops-practice-01.git"   # must be a public repo
 ADMIN_EMAIL="admin@example.com"
-PHOTOS_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com = product photos from S3 (used on a NEW database); empty = photos inside the ui image
+PHOTOS_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com = where the product photos are (S3-PHOTOS-GUIDE.md). Used on a NEW database. Empty = the shop shows initials, no photos.
 DB_HOST=""           # RDS endpoint. Empty = no RDS: every service keeps its own H2 file (run ONE VM only).
 DB_NAME="microshop"
 DB_USER="microshop"
@@ -28,6 +28,7 @@ fi
 if [ -n "$EVENTS_URL" ] && [ -z "$EVENTS_SECRET" ]; then
   echo "STOP: with EVENTS_URL set, EVENTS_SECRET must be filled in (the same value as EVENT_SECRET on the Lambda)."; exit 1
 fi
+[ -n "$PHOTOS_URL" ] || echo "WARNING: PHOTOS_URL is empty. The images do not contain photos, so the shop will show initials. See S3-PHOTOS-GUIDE.md."
 [ -n "$JWT_SECRET" ] || JWT_SECRET=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
 [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '+/=\n' | cut -c1-20)
 echo "ADMIN LOGIN: $ADMIN_EMAIL / $ADMIN_PASSWORD" >> /var/log/user-data.log   # only into the root-only file, not onto the console output
@@ -53,12 +54,10 @@ for s in product inventory user cart order; do
   docker run -d --name "$s-service" --restart unless-stopped --network host \
     --log-opt max-size=10m --log-opt max-file=3 \
     "${DB_ENV[@]}" "${ADMIN_ENV[@]}" "${EVENTS_ENV[@]}" -e JWT_SECRET="$JWT_SECRET" \
-    -e JAVA_OPTS="-Xms128m -Xmx320m" -e "IMAGE_BASE_URL=${PHOTOS_URL:-/photos}" \
+    -e JAVA_OPTS="-Xms128m -Xmx320m" -e "IMAGE_BASE_URL=$PHOTOS_URL" \
     "$s-service"
 done
 
-UI_ARGS=()
-[ -z "$PHOTOS_URL" ] || UI_ARGS=(--build-arg WITH_PHOTOS=no)   # photos come from S3: the ui image does not need its own copy
-docker build "${UI_ARGS[@]}" -t ui-app ui-app
+docker build -t ui-app ui-app          # no photos in the image: they come from S3
 docker run -d --name ui-app --restart unless-stopped --network host ui-app
 echo "DONE: MicroShop is starting on this VM (the Java services need about a minute)."

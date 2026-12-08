@@ -10,7 +10,7 @@ touch /var/log/user-data.log && chmod 600 /var/log/user-data.log   # the log hol
 exec > >(tee -a /var/log/user-data.log) 2>&1
 
 IMAGES_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com/images/microshop-images-<commit>.tar.gz
-PHOTOS_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com  = product photos from S3 (used on a NEW database); empty = /photos
+PHOTOS_URL=""        # https://<bucket>.s3.us-west-2.amazonaws.com  = where the product photos are (S3-PHOTOS-GUIDE.md). Used on a NEW database. Empty = the shop shows initials, no photos.
 ADMIN_EMAIL="admin@example.com"
 DB_HOST=""           # RDS endpoint. Empty = no RDS: every service keeps its own H2 file (run ONE VM only).
 DB_NAME="microshop"
@@ -29,6 +29,7 @@ fi
 if [ -n "$EVENTS_URL" ] && [ -z "$EVENTS_SECRET" ]; then
   echo "STOP: with EVENTS_URL set, EVENTS_SECRET must be filled in (the same value as EVENT_SECRET on the Lambda)."; exit 1
 fi
+[ -n "$PHOTOS_URL" ] || echo "WARNING: PHOTOS_URL is empty. The images do not contain photos, so the shop will show initials. See S3-PHOTOS-GUIDE.md."
 [ -n "$JWT_SECRET" ] || JWT_SECRET=$(head -c 48 /dev/urandom | base64 | tr -d '\n')
 [ -n "$ADMIN_PASSWORD" ] || ADMIN_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '+/=\n' | cut -c1-20)
 echo "ADMIN LOGIN: $ADMIN_EMAIL / $ADMIN_PASSWORD" >> /var/log/user-data.log   # only into the root-only file, not onto the console output
@@ -60,7 +61,7 @@ for s in product inventory user cart order; do
   docker run -d --name "$s-service" --restart unless-stopped --network host \
     --log-opt max-size=10m --log-opt max-file=3 \
     "${DB_ENV[@]}" "${ADMIN_ENV[@]}" "${EVENTS_ENV[@]}" -e JWT_SECRET="$JWT_SECRET" \
-    -e JAVA_OPTS="-Xms128m -Xmx320m" -e "IMAGE_BASE_URL=${PHOTOS_URL:-/photos}" \
+    -e JAVA_OPTS="-Xms128m -Xmx320m" -e "IMAGE_BASE_URL=$PHOTOS_URL" \
     "localhost/microshop/$s-service:aws"
 done
 

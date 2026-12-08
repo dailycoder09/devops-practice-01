@@ -12,7 +12,7 @@ Internet -> Application Load Balancer (port 80) -> path rule -> target group -> 
    everything else  microshop-ui-tg         8080  (the web pages)
 Each VM runs 6 containers: product, inventory, user, cart, order, ui.
 All VMs share ONE database: Amazon RDS PostgreSQL ("microshop"), one schema per service.
-Product photos: S3 bucket, folder products/ (or, without S3, inside the ui image).
+Product photos: S3 bucket, folder products/ (see S3-PHOTOS-GUIDE.md). The container images do not contain photos.
 ```
 
 ## Before you start
@@ -92,7 +92,7 @@ aws s3 ls s3://$B/products/ --recursive | grep -c '\.jpg$'                      
 
 **d) Check that it is public.** Open `https://BUCKET.s3.us-west-2.amazonaws.com/products/handwritten/iphone-15-pro/1.jpg` in a browser, or run `curl -sI` on it: `HTTP/1.1 200 OK` is good, `403` means the policy or Block public access is not saved.
 
-**e) Point the shop at the bucket.** Set `PHOTOS_URL="https://BUCKET.s3.us-west-2.amazonaws.com"` in the user data (Step 2; no slash at the end, no folder). It is used when the product service first starts on a **new** database, and the ui image is then built without its own photos. For a database that **already exists**, run this once instead, after the services have started (on a VM; `sudo dnf install -y postgresql15` gives you `psql`):
+**e) Point the shop at the bucket.** Set `PHOTOS_URL="https://BUCKET.s3.us-west-2.amazonaws.com"` in the user data (Step 2; no slash at the end, no folder). It is used when the product service first starts on a **new** database. The ui image never contains photos. For a database that **already exists**, run this once instead, after the services have started (on a VM; `sudo dnf install -y postgresql15` gives you `psql`):
 ```bash
 B=https://BUCKET.s3.us-west-2.amazonaws.com
 PGPASSWORD='<password>' psql "host=<endpoint> dbname=microshop user=microshop sslmode=require" <<EOF
